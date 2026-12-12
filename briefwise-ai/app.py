@@ -619,30 +619,39 @@ def api_auth_logout():
 # ---------------------------------------------------------------------------
 
 
+
 @app.get("/health")
 def health_check():
-    healthy, db_state = check_db_health()
-    storage = get_storage_status()
-    if healthy:
-        return jsonify(
-            {
-                "status": "ok",
-                "database": "ok",
-                "engine": "postgresql",
-                "storageMode": storage["mode"],
-            }
-        )
-    return (
-        jsonify(
-            {
-                "status": "error",
-                "database": db_state,
-                "engine": "postgresql",
-                "storageMode": storage["mode"],
-            }
-        ),
-        503,
-    )
+    """Lightweight application health check for Render."""
+    return jsonify({
+        "status": "ok",
+        "application": "BriefWise AI"
+    }), 200
+
+
+@app.get("/ready")
+def readiness_check():
+    """Check whether PostgreSQL is available."""
+    try:
+        healthy, db_state = check_db_health()
+        if healthy:
+            return jsonify({
+                "status": "ready",
+                "database": "ok"
+            }), 200
+
+        return jsonify({
+            "status": "not_ready",
+            "database": db_state
+        }), 503
+
+    except Exception:
+        logger.exception("Database readiness check failed")
+        return jsonify({
+            "status": "not_ready",
+            "database": "unavailable"
+        }), 503
+
 
 
 @app.post("/api/analyze")
