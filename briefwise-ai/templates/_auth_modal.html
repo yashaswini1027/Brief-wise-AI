@@ -1,0 +1,52 @@
+<!-- Account & Workspace Modal -->
+<div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+  <div class="modal-card surface-card">
+    <div class="meta-row" style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 12px;">
+      <div>
+        <h2 id="auth-modal-title" style="font-size: 1.0625rem; font-weight: 700; color: var(--ink-navy);">
+          Account &amp; Private Workspace
+        </h2>
+        <p style="font-size: 0.75rem; color: var(--ink-muted); margin-top: 2px;">
+          Sign in to sync briefs privately across browsers, or continue in your isolated Demo Workspace.
+        </p>
+      </div>
+      <button type="button" id="auth-close-btn" class="btn btn-ghost btn-sm" aria-label="Close modal">Close</button>
+    </div>
+
+    <div class="segmented-bar" role="tablist" aria-label="Authentication mode" style="width: 100%; margin-top: 14px;">
+      <button type="button" id="auth-tab-login" class="segmented-btn is-active" data-auth-mode="login" style="flex: 1;">Sign In</button>
+      <button type="button" id="auth-tab-register" class="segmented-btn" data-auth-mode="register" style="flex: 1;">Create Account</button>
+    </div>
+
+    <div id="auth-error" class="notice-banner notice-error hidden" role="alert" style="margin-top: 12px;"></div>
+
+    <form id="auth-form" style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+      <div id="auth-name-group" class="hidden">
+        <label for="auth-name" class="field-label">Display Name</label>
+        <input type="text" id="auth-name" class="input-control" maxlength="80" autocomplete="name" placeholder="Alex Rivera" />
+      </div>
+
+      <div>
+        <label for="auth-email" class="field-label">Email Address</label>
+        <input type="email" id="auth-email" class="input-control" maxlength="160" required autocomplete="email" placeholder="you@example.com" />
+      </div>
+
+      <div>
+        <label for="auth-password" class="field-label">Password (minimum 8 characters)</label>
+        <input type="password" id="auth-password" class="input-control" minlength="8" maxlength="128" required autocomplete="current-password" placeholder="••••••••" />
+      </div>
+
+      <div class="notice-banner" style="font-size: 0.75rem;">
+        Any briefs already saved in your current Demo Workspace session will transfer automatically into your account when you sign in or register.
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px;">
+        <button type="button" id="auth-cancel-btn" class="btn btn-ghost btn-sm">Continue Demo Mode</button>
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-sm">
+          <span id="auth-spinner" class="spinner hidden" aria-hidden="true"></span>
+          <span id="auth-submit-label">Sign In</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

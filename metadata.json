@@ -1,0 +1,6 @@
+{
+  "name": "BriefWise AI",
+  "description": "Intelligent Project Requirement Analyzer turning vague client requests into clear, evidence-backed project briefs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

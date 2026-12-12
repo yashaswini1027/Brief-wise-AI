@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Active Workspace — BriefWise AI</title>
+    <meta name="csrf-token" content="{{ csrf_token }}" />
+    <meta name="description" content="Review evidence-backed requirements, resolve detected conflicts, edit brief sections, save to Neon PostgreSQL, and export PDF via ReportLab." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  </head>
+  <body
+    data-page="results"
+    data-project-id="{{ project_id if project_id is not none else '' }}"
+    data-not-found="{{ 'true' if not_found else 'false' }}"
+    data-access-denied="{{ 'true' if access_denied else 'false' }}"
+  >
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="/" class="brand-wordmark">BriefWise AI</a>
+        <nav aria-label="Primary" class="topnav">
+          <a href="/" class="topnav-link">Analyzer</a>
+          <a href="/results" class="topnav-link is-active">Active Workspace</a>
+          <a href="/history" class="topnav-link">Saved Briefs</a>
+        </nav>
+        <div class="topbar-actions">
+          <span id="workspace-badge" class="workspace-pill" title="Isolated browser workspace or signed-in account">Demo Workspace</span>
+          <button type="button" id="auth-open-btn" class="btn btn-secondary btn-sm">Sign In</button>
+          <button type="button" id="auth-logout-btn" class="btn btn-ghost btn-sm hidden">Sign Out</button>
+          <button type="button" id="top-export-pdf-btn" class="btn btn-primary btn-sm hidden">Download PDF</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-main">
+      <!-- Empty / Not-Found State -->
+      <div id="results-empty-state" class="surface-card hidden" style="max-width: 680px; margin: 40px auto; text-align: center; padding: 40px 28px;">
+        <h1 style="font-size: 1.35rem; font-weight: 700; color: var(--ink-navy);">No Active Project Analysis Loaded</h1>
+        <p id="empty-state-msg" style="font-size: 0.9375rem; color: var(--ink-secondary); margin-top: 10px; line-height: 1.6;">
+          Paste a client request on the Analyzer page to generate an evidence-backed project brief,
+          or open an existing brief from Saved Briefs.
+        </p>
+        <div style="display: flex; justify-content: center; gap: 12px; margin-top: 24px; flex-wrap: wrap;">
+          <a href="/" class="btn btn-primary">Analyze New Request</a>
+          <a href="/history" class="btn btn-secondary">Open Saved Briefs</a>
+        </div>
+      </div>
+
+      <!-- Populated Results Workspace -->
+      <div id="results-workspace" class="hidden" style="display: flex; flex-direction: column; gap: 20px;">
+        {% if not storage_status.is_configured %}
+        <div class="notice-banner notice-warning" role="status">
+          <strong>PostgreSQL Database Not Configured:</strong> Set the <code>DATABASE_URL</code> environment variable (such as your Neon Free connection string) to enable saving and loading briefs. No user data is stored in local files—download a PDF to keep an offline copy.
+        </div>
+        {% endif %}
+        <!-- Project Title & Summary Header Card -->
+        <section class="surface-card" style="display: flex; flex-direction: column; gap: 14px;">
+          <div style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px;">
+            <div style="max-width: 780px;">
+              <div class="item-meta-left" style="font-size: 0.75rem; color: var(--ink-muted); margin-bottom: 6px;">
+                <span id="meta-role" style="font-weight: 600; color: var(--accent-navy);">Perspective</span>
+                <span aria-hidden="true">&middot;</span>
+                <span id="meta-timestamp" class="tabular-nums">Analyzed</span>
+                <span aria-hidden="true">&middot;</span>
+                <span id="meta-save-state">Unsaved session draft</span>
+              </div>
+              <h1 id="header-project-title" style="font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink-navy);"></h1>
+              <p id="header-project-summary" style="font-size: 0.9375rem; color: var(--ink-secondary); margin-top: 8px; line-height: 1.6;"></p>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+              <button type="button" id="save-project-btn" class="btn btn-primary btn-sm">Save to PostgreSQL</button>
+              <button type="button" id="copy-brief-btn" class="btn btn-secondary btn-sm">Copy Complete Brief</button>
+              <button type="button" id="export-pdf-btn" class="btn btn-secondary btn-sm">Download ReportLab PDF</button>
+              <a href="/" class="btn btn-ghost btn-sm">New Request</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5-Card Visual Metrics Row -->
+        <section aria-label="Requirement analysis summary" class="metrics-grid">
+          <div class="metric-card metric-card-confirmed">
+            <div class="metric-cell-label">Confirmed Requirements</div>
+            <div id="count-confirmed" class="metric-cell-value text-emerald tabular-nums">0</div>
+            <div class="metric-cell-sub">Verbatim quote verified</div>
+          </div>
+          <div class="metric-card metric-card-unclear">
+            <div class="metric-cell-label">Unclear / Ambiguous</div>
+            <div id="count-unclear" class="metric-cell-value text-amber tabular-nums">0</div>
+            <div class="metric-cell-sub">Needs client clarification</div>
+          </div>
+          <div class="metric-card metric-card-missing">
+            <div class="metric-cell-label">Missing Information</div>
+            <div id="count-missing" class="metric-cell-value text-rose tabular-nums">0</div>
+            <div class="metric-cell-sub">No fabricated quotes</div>
+          </div>
+          <div class="metric-card metric-card-evidence">
+            <div class="metric-cell-label">Supporting Evidence</div>
+            <div id="count-evidence" class="metric-cell-value text-cobalt tabular-nums">0/0</div>
+            <div class="metric-cell-sub">Requirements matched</div>
+          </div>
+          <div class="metric-card metric-card-conflicts">
+            <div class="metric-cell-label">Detected Conflicts</div>
+            <div id="count-conflicts" class="metric-cell-value text-navy tabular-nums">0</div>
+            <div id="count-conflicts-sub" class="metric-cell-sub">No conflicts detected</div>
+          </div>
+        </section>
+
+        <!-- Sub-View Navigation -->
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+          <div class="segmented-bar" role="tablist" aria-label="Workspace sections">
+            <button type="button" id="tab-btn-evidence" class="segmented-btn is-active" data-tab="evidence" role="tab" aria-selected="true" aria-controls="tab-evidence">
+              1. Evidence &amp; Requirements
+            </button>
+            <button type="button" id="tab-btn-conflicts" class="segmented-btn" data-tab="conflicts" role="tab" aria-selected="false" aria-controls="tab-conflicts">
+              2. AI Conflict Detector (<span id="tab-conflicts-count" class="tabular-nums">0</span>)
+            </button>
+            <button type="button" id="tab-btn-clarifications" class="segmented-btn" data-tab="clarifications" role="tab" aria-selected="false" aria-controls="tab-clarifications">
+              3. Questions &amp; Risks
+            </button>
+            <button type="button" id="tab-btn-brief" class="segmented-btn" data-tab="brief" role="tab" aria-selected="false" aria-controls="tab-brief">
+              4. Editable Brief, Deliverables &amp; Plan
+            </button>
+          </div>
+          <span id="review-status-summary" style="font-size: 0.75rem; font-weight: 500; color: var(--ink-muted);">
+            Draft — pending human review
+          </span>
+        </div>
+
+        <!-- TAB 1: Evidence & Requirements -->
+        <section id="tab-evidence" role="tabpanel" aria-labelledby="tab-btn-evidence" class="workspace-split">
+          <!-- Left: Preserved Request + Ambiguity Detector -->
+          <div class="sticky-pane" style="display: flex; flex-direction: column; gap: 20px;">
+            <div class="surface-card" style="display: flex; flex-direction: column; gap: 12px;">
+              <div class="meta-row" style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 10px;">
+                <h2 style="font-size: 1rem; font-weight: 600; color: var(--ink-navy);">Preserved Original Request</h2>
+                <span>Click any requirement to highlight quote</span>
+              </div>
+              <div class="legend-strip">
+                <span class="legend-swatch"><mark class="hl-quote">Blue highlight</mark> Selected evidence quote</span>
+                <span class="legend-swatch"><mark class="hl-amb">Amber underline</mark> Ambiguous phrase</span>
+              </div>
+              <div id="preserved-request-box" class="source-box"></div>
+              <div id="selected-evidence-detail" style="border-top: 1px solid var(--border-hairline); padding-top: 10px; font-size: 0.8125rem; color: var(--ink-secondary); display: flex; flex-direction: column; gap: 4px;"></div>
+            </div>
+
+            <div class="surface-card" style="display: flex; flex-direction: column; gap: 12px;">
+              <div class="meta-row" style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 10px;">
+                <h2 style="font-size: 1rem; font-weight: 600; color: var(--ink-navy);">Ambiguity Detector</h2>
+                <span id="ambiguity-count" class="tabular-nums">0 flagged</span>
+              </div>
+              <div id="ambiguity-list" class="item-list"></div>
+            </div>
+          </div>
+
+          <!-- Right: Requirements Classifier -->
+          <div class="surface-card" style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="meta-row" style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 12px; flex-wrap: wrap;">
+              <div>
+                <h2 style="font-size: 1rem; font-weight: 600; color: var(--ink-navy);">Requirements &amp; Evidence Panel</h2>
+                <p style="font-size: 0.75rem; color: var(--ink-muted); margin-top: 2px;">
+                  Override any classification or edit wording. Model confidence is an estimate, not a guarantee.
+                </p>
+              </div>
+              <button type="button" id="toggle-add-req-btn" class="btn btn-secondary btn-sm">+ Add Requirement</button>
+            </div>
+
+            <!-- Add Requirement Form -->
+            <form id="add-req-form" class="hidden" style="padding: 14px; background: var(--bg-canvas); border: 1px solid var(--border-hairline); border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 10px;">
+              <div class="conflict-detail-grid">
+                <div>
+                  <label for="new-req-category" class="field-label">Category</label>
+                  <select id="new-req-category" class="select-control">
+                    <option value="Functional">Functional</option>
+                    <option value="Goal">Goal</option>
+                    <option value="User Type">User Type</option>
+                    <option value="Non-Functional">Non-Functional</option>
+                    <option value="Deadline">Deadline</option>
+                    <option value="Budget">Budget</option>
+                    <option value="Platform">Platform</option>
+                    <option value="Integration">Integration</option>
+                    <option value="Security">Security</option>
+                    <option value="Accessibility">Accessibility</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="new-req-status" class="field-label">Classification</label>
+                  <select id="new-req-status" class="select-control">
+                    <option value="Confirmed">Confirmed</option>
+                    <option value="Unclear">Unclear</option>
+                    <option value="Missing">Missing</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label for="new-req-statement" class="field-label">Requirement Statement</label>
+                <input type="text" id="new-req-statement" class="input-control" placeholder="Describe the requirement or missing item..." />
+              </div>
+              <div>
+                <label for="new-req-quote" class="field-label">Exact Supporting Quote (must appear in client request if Confirmed)</label>
+                <input type="text" id="new-req-quote" class="input-control" placeholder="Leave blank for Missing items" />
+              </div>
+              <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                <button type="button" id="cancel-add-req-btn" class="btn btn-ghost btn-sm">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Save Requirement</button>
+              </div>
+            </form>
+
+            <!-- Filter & Search -->
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+              <div class="segmented-bar" id="req-status-filters">
+                <button type="button" class="segmented-btn is-active" data-filter="All">All</button>
+                <button type="button" class="segmented-btn" data-filter="Confirmed">Confirmed</button>
+                <button type="button" class="segmented-btn" data-filter="Unclear">Unclear</button>
+                <button type="button" class="segmented-btn" data-filter="Missing">Missing</button>
+              </div>
+              <input
+                type="search"
+                id="req-search-input"
+                aria-label="Filter requirements"
+                class="input-control"
+                style="max-width: 240px;"
+                placeholder="Filter requirements..."
+              />
+            </div>
+
+            <div id="requirements-list" class="item-list"></div>
+
+            <p style="font-size: 0.75rem; color: var(--ink-muted); line-height: 1.55;">
+              Note: &ldquo;Confirmed&rdquo; means supported by verbatim wording in the client&apos;s request, not
+              independently verified as technically complete. Confidence percentages are model estimates for review.
+            </p>
+          </div>
+        </section>
+
+        <!-- TAB 2: AI Conflict Detector -->
+        <section id="tab-conflicts" role="tabpanel" aria-labelledby="tab-btn-conflicts" class="hidden">
+          <div class="surface-card" style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="meta-row" style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 12px; flex-wrap: wrap;">
+              <div>
+                <h2 style="font-size: 1.0625rem; font-weight: 700; color: var(--ink-navy);">AI Conflict Detector</h2>
+                <p style="font-size: 0.8125rem; color: var(--ink-muted); margin-top: 2px;">
+                  Identifies genuine contradictory requirements across user access, features, deadlines, budget, scope, platform, and expectations using the preserved request as evidence. Possible resolutions are AI suggestions for human review.
+                </p>
+              </div>
+              <span id="conflict-status-summary" class="tabular-nums" style="font-weight: 600; color: var(--ink-secondary);">0 active &middot; 0 total</span>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+              <div class="segmented-bar" id="conflict-status-filters">
+                <button type="button" class="segmented-btn is-active" data-conflict-filter="All">All</button>
+                <button type="button" class="segmented-btn" data-conflict-filter="Active">Active</button>
+                <button type="button" class="segmented-btn" data-conflict-filter="Resolved">Resolved</button>
+                <button type="button" class="segmented-btn" data-conflict-filter="Dismissed">Dismissed</button>
+              </div>
+              <span style="font-size: 0.75rem; color: var(--ink-muted);">
+                Edit details, mark resolved, or dismiss before finalizing project scope
+              </span>
+            </div>
+
+            <div id="conflicts-list" class="item-list"></div>
+          </div>
+        </section>
+
+        <!-- TAB 3: Questions & Risks -->
+        <section id="tab-clarifications" role="tabpanel" aria-labelledby="tab-btn-clarifications" class="workspace-split-wide hidden">
+          <!-- Left: Clarification Questions -->
+          <div class="surface-card" style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="meta-row" style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 12px; flex-wrap: wrap;">
+              <div>
+                <h2 style="font-size: 1rem; font-weight: 600; color: var(--ink-navy);">Client Clarification Questions</h2>
+                <p style="font-size: 0.75rem; color: var(--ink-muted); margin-top: 2px;">
+                  Edit questions, record client answers, and update your brief draft
+                </p>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" id="copy-questions-btn" class="btn btn-secondary btn-sm">Copy Questions</button>
+                <button type="button" id="refine-brief-btn" class="btn btn-primary btn-sm hidden">
+                  <span id="refine-spinner" class="spinner hidden" aria-hidden="true"></span>
+                  <span id="refine-btn-label">Update Brief from Answers</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="refine-error" class="notice-banner notice-error hidden" role="alert"></div>
+            <div id="questions-list" class="item-list"></div>
+          </div>
+
+          <!-- Right: Potential Risks -->
+          <div class="surface-card" style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="meta-row" style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 12px;">
+              <div>
+                <h2 style="font-size: 1rem; font-weight: 600; color: var(--ink-navy);">AI Risk Detector</h2>
+                <p style="font-size: 0.75rem; color: var(--ink-muted); margin-top: 2px;">
+                  Prompts for human review—not definitive predictions. Edit any risk below.
+                </p>
+              </div>
+              <span id="risk-count" class="tabular-nums">0 flagged</span>
+            </div>
+
+            <div id="risks-list" class="item-list"></div>
+          </div>
+        </section>
+
+        <!-- TAB 4: Editable Brief, Deliverables & Plan -->
+        <section id="tab-brief" role="tabpanel" aria-labelledby="tab-btn-brief" class="workspace-split-wide hidden">
+          <!-- Left: Professional Document Editor -->
+          <div class="surface-card" style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="brief-doc-header">
+              <div class="meta-row">
+                <span class="kicker">Project Brief Document Editor</span>
+                <span style="font-size: 0.75rem; color: var(--ink-muted);">Synced to PostgreSQL &amp; ReportLab PDF</span>
+              </div>
+              <h2 style="font-size: 1.125rem; font-weight: 700; color: var(--ink-navy); margin-top: 4px;">
+                Editable Project Brief
+              </h2>
+              <p style="font-size: 0.8125rem; color: var(--ink-muted); margin-top: 2px;">
+                Refine title, executive summary, objectives, scope boundaries, assumptions, and next steps.
+              </p>
+            </div>
+
+            <div>
+              <label for="edit-project-title" class="field-label">Project Title</label>
+              <input type="text" id="edit-project-title" class="input-control" style="font-weight: 600;" />
+            </div>
+
+            <div>
+              <label for="edit-project-summary" class="field-label">Executive Summary</label>
+              <textarea id="edit-project-summary" rows="3" class="textarea-control"></textarea>
+            </div>
+
+            <div id="brief-sections-container"></div>
+          </div>
+
+          <!-- Right: Human Oversight, Deliverables Checklist & Tentative Project Plan -->
+          <div style="display: flex; flex-direction: column; gap: 20px;">
+            <!-- Human Review Gate -->
+            <div class="surface-card" style="display: flex; flex-direction: column; gap: 14px;">
+              <div style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 10px;">
+                <h2 style="font-size: 1rem; font-weight: 600; color: var(--ink-navy);">Human Review &amp; Approval Gate</h2>
+                <p style="font-size: 0.75rem; color: var(--ink-muted); margin-top: 2px;">
+                  Confirm review before treating AI output or tentative estimates as agreed scope
+                </p>
+              </div>
+
+              <label style="display: flex; align-items: flex-start; gap: 10px; font-size: 0.8125rem; cursor: pointer;">
+                <input type="checkbox" id="chk-human-reviewed" style="margin-top: 3px;" />
+                <span>I have reviewed the requirements, conflicts, assumptions, and risks for accuracy.</span>
+              </label>
+
+              <label style="display: flex; align-items: flex-start; gap: 10px; font-size: 0.8125rem; cursor: pointer;">
+                <input type="checkbox" id="chk-estimates-approved" style="margin-top: 3px;" />
+                <span>I approve the tentative phase estimates as a preliminary planning baseline.</span>
+              </label>
+
+              <div id="brief-conflicts-summary" class="notice-banner" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                <span id="brief-conflicts-summary-text">No conflicts detected.</span>
+                <button type="button" id="jump-to-conflicts-btn" class="mini-btn" style="font-weight: 600; color: var(--accent);">
+                  Open AI Conflict Detector
+                </button>
+              </div>
+
+              <div>
+                <label for="edit-reviewer-notes" class="field-label">Reviewer Notes (included in PDF)</label>
+                <textarea id="edit-reviewer-notes" rows="2" class="textarea-control" placeholder="Add meeting notes, budget caveats, or follow-up dates..."></textarea>
+              </div>
+            </div>
+
+            <!-- Deliverables Checklist -->
+            <div class="surface-card" style="display: flex; flex-direction: column; gap: 14px;">
+              <div class="meta-row" style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 10px;">
+                <div>
+                  <h2 style="font-size: 1rem; font-weight: 600; color: var(--ink-navy);">Deliverables Checklist</h2>
+                  <p style="font-size: 0.75rem; color: var(--ink-muted); margin-top: 2px;">
+                    Track completion, edit titles, or add and remove deliverables
+                  </p>
+                </div>
+                <span id="deliverables-count" class="tabular-nums" style="font-weight: 600;">0/0 completed</span>
+              </div>
+
+              <div id="deliverables-list" class="item-list"></div>
+
+              <form id="add-deliverable-form" style="display: flex; gap: 8px;">
+                <input type="text" id="new-deliverable-input" aria-label="New deliverable title" class="input-control" placeholder="Add a deliverable item..." />
+                <button type="submit" class="btn btn-secondary btn-sm">Add</button>
+              </form>
+            </div>
+
+            <!-- Preliminary Project Plan -->
+            <div class="surface-card" style="display: flex; flex-direction: column; gap: 14px;">
+              <div class="meta-row" style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 10px;">
+                <div>
+                  <h2 style="font-size: 1rem; font-weight: 600; color: var(--ink-navy);">Suggested Development Phases</h2>
+                  <p id="planner-approval-note" style="font-size: 0.75rem; color: var(--ink-muted); margin-top: 2px;">
+                    Time estimates are tentative and require user approval
+                  </p>
+                </div>
+              </div>
+
+              <div id="phases-container" style="display: flex; flex-direction: column; gap: 14px;"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>BriefWise AI · {{ storage_status.footer_label }}</span>
+        <span>Save and manage project briefs using Neon PostgreSQL · Export multi-page PDF via ReportLab</span>
+      </div>
+    </footer>
+
+    {% include '_auth_modal.html' %}
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+  </body>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Saved Briefs — BriefWise AI</title>
+    <meta name="csrf-token" content="{{ csrf_token }}" />
+    <meta name="description" content="Search, open, update, export to PDF, or delete saved project briefs stored in Neon PostgreSQL." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  </head>
+  <body data-page="history">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="/" class="brand-wordmark">BriefWise AI</a>
+        <nav aria-label="Primary" class="topnav">
+          <a href="/" class="topnav-link">Analyzer</a>
+          <a href="/results" class="topnav-link">Active Workspace</a>
+          <a href="/history" class="topnav-link is-active">Saved Briefs</a>
+        </nav>
+        <div class="topbar-actions">
+          <span id="workspace-badge" class="workspace-pill" title="Isolated browser workspace or signed-in account">Demo Workspace</span>
+          <button type="button" id="auth-open-btn" class="btn btn-secondary btn-sm">Sign In</button>
+          <button type="button" id="auth-logout-btn" class="btn btn-ghost btn-sm hidden">Sign Out</button>
+          <a href="/" class="btn btn-primary btn-sm">New Analysis</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-main" style="max-width: 1120px;">
+      <section class="surface-card" style="display: flex; flex-direction: column; gap: 20px;">
+        <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border-hairline); padding-bottom: 16px;">
+          <div>
+            <p class="kicker">PostgreSQL Project Brief History</p>
+            <h1 style="font-size: 1.5rem; font-weight: 700; margin-top: 4px; color: var(--ink-navy);">Saved Briefs</h1>
+            <p style="font-size: 0.875rem; color: var(--ink-secondary); margin-top: 4px;">
+              Save and manage project briefs using Neon PostgreSQL. Reopen any record to edit, update, or export via ReportLab PDF.
+            </p>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span id="history-total-count" class="tabular-nums" style="font-size: 0.75rem; color: var(--ink-muted);">0 briefs</span>
+            <input
+              type="search"
+              id="history-search-input"
+              aria-label="Search saved project briefs"
+              class="input-control"
+              style="width: 260px; max-width: 100%;"
+              placeholder="Search title, summary, or request..."
+            />
+          </div>
+        </div>
+
+        {% if not storage_status.is_configured %}
+        <div class="notice-banner notice-warning" role="status">
+          <strong>PostgreSQL Database Not Configured:</strong> Set the <code>DATABASE_URL</code> environment variable (e.g., from Neon Free) to store and retrieve saved briefs. BriefWise AI never stores user data in local files.
+        </div>
+        {% endif %}
+
+        <div id="history-loading" style="font-size: 0.875rem; color: var(--ink-muted); padding: 20px 0;">
+          Loading saved project briefs...
+        </div>
+
+        <div id="history-error" class="notice-banner notice-error hidden" role="alert"></div>
+
+        <div id="history-empty" class="hidden" style="padding: 40px 20px; text-align: center; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--bg-canvas);">
+          <p id="history-empty-title" style="font-size: 1rem; font-weight: 600; color: var(--ink-navy);">No saved project briefs yet</p>
+          <p id="history-empty-subtitle" style="font-size: 0.8125rem; color: var(--ink-muted); margin-top: 6px;">
+            Analyze a client request and click &ldquo;Save to PostgreSQL&rdquo; to store and manage it here.
+          </p>
+          <div style="display: flex; justify-content: center; gap: 10px; margin-top: 16px; flex-wrap: wrap;">
+            <a href="/" id="history-empty-cta" class="btn btn-primary btn-sm">Analyze First Request</a>
+            <button type="button" id="history-clear-search-btn" class="btn btn-secondary btn-sm hidden">Clear Search</button>
+          </div>
+        </div>
+
+        <div id="history-list" class="item-list hidden"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>BriefWise AI · {{ storage_status.footer_label }}</span>
+        <span>Save and manage project briefs using Neon PostgreSQL with parameterized queries</span>
+      </div>
+    </footer>
+
+    {% include '_auth_modal.html' %}
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+  </body>
+</html>

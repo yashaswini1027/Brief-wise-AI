@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BriefWise AI — Intelligent Project Requirement Analyzer</title>
+    <meta name="csrf-token" content="{{ csrf_token }}" />
+    <meta name="description" content="Turn informal client requests into evidence-backed project briefs with Flask, Gemini API, JSON Schema, Neon PostgreSQL, and ReportLab." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  </head>
+  <body data-page="intake">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="/" class="brand-wordmark">BriefWise AI</a>
+        <nav aria-label="Primary" class="topnav">
+          <a href="/" class="topnav-link is-active">Analyzer</a>
+          <a href="/results" class="topnav-link">Active Workspace</a>
+          <a href="/history" class="topnav-link">Saved Briefs</a>
+          <a href="#methodology" class="topnav-link">Methodology</a>
+        </nav>
+        <div class="topbar-actions">
+          <span id="workspace-badge" class="workspace-pill" title="Isolated browser workspace or signed-in account">Demo Workspace</span>
+          <button type="button" id="auth-open-btn" class="btn btn-secondary btn-sm">Sign In</button>
+          <button type="button" id="auth-logout-btn" class="btn btn-ghost btn-sm hidden">Sign Out</button>
+          <a href="#client-request-input" class="btn btn-primary btn-sm">Start Analysis</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-main">
+      <section class="intake-grid">
+        <!-- Left Column -->
+        <div>
+          <p class="kicker">Early Project Discovery &amp; Requirement Analysis</p>
+          <h1 class="hero-title">Turn informal client requests into clear, evidence-backed project briefs.</h1>
+          <p class="hero-copy">
+            Paste a raw project idea or stakeholder message. BriefWise AI separates verbatim
+            confirmed facts from vague phrasing, missing details, and contradictory requirements—then
+            generates targeted client questions, risk prompts, and a reviewable brief ready for PostgreSQL
+            storage and ReportLab PDF export.
+          </p>
+
+          <div class="section-divider">
+            <span class="field-label">Discovery Perspective</span>
+            <div class="role-grid" id="role-selector" role="group" aria-label="Discovery perspective">
+              <button type="button" class="role-btn is-selected" data-role="Freelance Developer">Freelance Developer</button>
+              <button type="button" class="role-btn" data-role="Small Software / Student Team">Small Software / Student Team</button>
+              <button type="button" class="role-btn" data-role="Project Manager / Business Analyst">Project Manager / Business Analyst</button>
+              <button type="button" class="role-btn" data-role="Client / Small Business Owner">Client / Small Business Owner</button>
+            </div>
+          </div>
+
+          <div class="section-divider">
+            <div class="meta-row" style="margin-bottom: 10px;">
+              <span class="field-label" style="margin-bottom: 0;">Load a sample client request</span>
+              <span class="tabular-nums">5 scenarios</span>
+            </div>
+            <div class="sample-list" id="sample-list">
+              <!-- Populated by script.js -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Prominent Input Form -->
+        <div>
+          <div class="surface-card" style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="meta-row" style="border-bottom: 1px solid var(--border-hairline); padding-bottom: 14px; flex-wrap: wrap;">
+              <div>
+                <h2 style="font-size: 1.125rem; font-weight: 700; color: var(--ink-navy);">Client Project Request</h2>
+                <p style="font-size: 0.8125rem; color: var(--ink-muted); margin-top: 2px;">
+                  Original wording is preserved verbatim to verify every confirmed requirement and conflict
+                </p>
+              </div>
+              <a href="/results" id="return-active-link" class="sample-action hidden">Return to active workspace &rarr;</a>
+            </div>
+
+            <div class="notice-banner">
+              <strong>Data minimisation:</strong> Enter only project goals, features, timelines, and constraints.
+              Do not paste passwords, API keys, payment details, confidential source code, or personal information.
+            </div>
+
+            <div id="sensitive-warning" class="notice-banner notice-warning hidden" role="alert"></div>
+
+            <div>
+              <label for="client-request-input" class="field-label">Paste client request or project idea</label>
+              <textarea
+                id="client-request-input"
+                class="textarea-control textarea-lg"
+                maxlength="12000"
+                placeholder='Example: "Build a modern website quickly for my boutique bakery. Customers should browse our menu and contact us easily..."'
+              ></textarea>
+              <div class="meta-row tabular-nums" style="margin-top: 8px; flex-wrap: wrap;">
+                <span id="char-counter" style="font-weight: 500; color: var(--ink-secondary);">0 / 12,000 characters</span>
+                <span>Save and manage project briefs using Neon PostgreSQL</span>
+              </div>
+            </div>
+
+            <!-- Non-blocking inline loading indicator -->
+            <div id="analyze-loading-panel" class="analysis-loading-panel hidden" role="status" aria-live="polite">
+              <div class="spinner-dark" aria-hidden="true"></div>
+              <div>
+                <div style="font-size: 0.875rem; font-weight: 600;">Analyzing client request with Gemini AI...</div>
+                <div style="font-size: 0.75rem; margin-top: 2px; color: var(--ink-secondary);">
+                  Extracting requirements, verifying verbatim quotes, checking conflicts, and drafting your editable brief.
+                </div>
+              </div>
+            </div>
+
+            <div id="intake-error" class="notice-banner notice-error hidden" role="alert"></div>
+
+            <div class="meta-row" style="border-top: 1px solid var(--border-hairline); padding-top: 16px;">
+              <button type="button" id="clear-input-btn" class="btn btn-ghost btn-sm">Clear Input</button>
+              <button type="button" id="analyze-btn" class="btn btn-primary" disabled>
+                <span id="analyze-spinner" class="spinner hidden" aria-hidden="true"></span>
+                <span id="analyze-btn-label">Analyze Request</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Methodology & Responsible AI Section -->
+      <section id="methodology" class="section-divider" style="margin-top: 56px; padding-top: 36px;">
+        <p class="kicker">Methodology &amp; Responsible Design</p>
+        <h2 style="font-size: 1.35rem; font-weight: 700; margin-top: 6px; color: var(--ink-navy);">
+          Evidence Traceability, Conflict Detection &amp; Human Oversight
+        </h2>
+        <div class="methodology-grid">
+          <div class="surface-card">
+            <span class="semantic-tag tag-confirmed" style="margin-bottom: 10px;">Confirmed</span>
+            <p style="font-size: 0.875rem; line-height: 1.6; color: var(--ink-secondary);">
+              Directly supported by an exact verbatim sentence or phrase in the original client request.
+              Unsupported AI guesses are programmatically downgraded for review.
+            </p>
+          </div>
+          <div class="surface-card">
+            <span class="semantic-tag tag-unclear" style="margin-bottom: 10px;">Unclear</span>
+            <p style="font-size: 0.875rem; line-height: 1.6; color: var(--ink-secondary);">
+              Vague or subjective terms (such as &ldquo;fast,&rdquo; &ldquo;modern,&rdquo; or &ldquo;secure&rdquo;)
+              where measurable acceptance criteria are absent.
+            </p>
+          </div>
+          <div class="surface-card">
+            <span class="semantic-tag tag-missing" style="margin-bottom: 10px;">Missing</span>
+            <p style="font-size: 0.875rem; line-height: 1.6; color: var(--ink-secondary);">
+              Essential project dimensions—such as budget, deadline, target users, or integrations—not
+              stated in the request. Missing items carry no fabricated source quotes.
+            </p>
+          </div>
+        </div>
+
+        <div class="surface-card" style="margin-top: 20px;">
+          <p style="font-size: 0.8125rem; line-height: 1.65; color: var(--ink-secondary);">
+            <strong>Research context:</strong> Published PMI (2014) and IEEE (2002) studies identify inaccurate
+            requirements management and requirements volatility as major drivers of project failure and rework.
+            BriefWise AI supports early discovery by making uncertainty and contradictions visible—model confidence
+            percentages, AI conflict resolution suggestions, and tentative estimates require human review before client sign-off.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>BriefWise AI · Intelligent Project Requirement Analyzer</span>
+        <span>Supports early discovery · Not a substitute for client confirmation or professional judgement</span>
+      </div>
+    </footer>
+
+    {% include '_auth_modal.html' %}
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+  </body>
+</html>

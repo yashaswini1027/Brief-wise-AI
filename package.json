@@ -1,0 +1,12 @@
+{
+  "name": "briefwise-ai",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "postinstall": "python3 briefwise-ai/app.py --setup-only",
+    "dev": "python3 briefwise-ai/app.py",
+    "start": "python3 briefwise-ai/app.py --gunicorn",
+    "build": "python3 -m py_compile briefwise-ai/app.py briefwise-ai/security.py briefwise-ai/database.py briefwise-ai/ai_service.py briefwise-ai/schema.py briefwise-ai/pdf_generator.py",
+    "lint": "python3 -m py_compile briefwise-ai/app.py briefwise-ai/security.py briefwise-ai/database.py briefwise-ai/ai_service.py briefwise-ai/schema.py briefwise-ai/pdf_generator.py"
+  }
+}

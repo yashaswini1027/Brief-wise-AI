@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.pylibs/
+briefwise-ai/.pylibs/
+.DS_Store
+*.log
+.env*
+!.env.example
+briefwise-ai/.env
+node_modules/
+package-lock.json
