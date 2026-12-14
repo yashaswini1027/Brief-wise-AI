@@ -20,7 +20,7 @@ from schema import (
 
 MODEL_NAME = "gemini-4-hydrogen"
 FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
-REQUEST_TIMEOUT_MS = 25000
+REQUEST_TIMEOUT_MS = 60000
 
 
 class ValidationError(ValueError):
