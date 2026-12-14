@@ -6,7 +6,9 @@ import atexit
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
+import logging
 import os
+import re
 import threading
 from typing import Any, Iterator
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -21,6 +23,8 @@ from schema import validate_analysis_payload
 
 LEGACY_UNASSIGNED_OWNER = "legacy-unassigned"
 _ADVISORY_MIGRATION_LOCK_ID = 74829104
+
+logger = logging.getLogger(__name__)
 
 _pool_lock = threading.Lock()
 _schema_lock = threading.Lock()
@@ -170,20 +174,42 @@ def close_pool() -> None:
 atexit.register(close_pool)
 
 
+def _safe_db_error_summary(exc: BaseException) -> str:
+    """Return useful PostgreSQL diagnostics without exposing connection credentials."""
+    message = str(exc).strip()
+    message = re.sub(
+        r"(?i)(postgres(?:ql)?://)[^@\\s]+@",
+        r"\\1[REDACTED]@",
+        message,
+    )
+    message = re.sub(r"(?i)(password\\s*[=:]\\s*)[^\\s,;]+", r"\\1[REDACTED]", message)
+    sqlstate = getattr(exc, "sqlstate", None)
+    details = f"type={type(exc).__name__}"
+    if sqlstate:
+        details += f" sqlstate={sqlstate}"
+    if message:
+        details += f" message={message[:500]}"
+    return details
+
+
 @contextmanager
 def _get_connection() -> Iterator[psycopg.Connection]:
-    """Acquire a verified pooled PostgreSQL connection, hiding credentials from errors."""
-    pool = _get_pool()
+    """Acquire a verified pooled PostgreSQL connection and log safe diagnostics."""
     try:
+        # Pool creation belongs inside this try so configuration and startup failures
+        # are reported through the same safe diagnostic path as connection failures.
+        pool = _get_pool()
         with pool.connection() as conn:
             yield conn
     except DatabaseError:
         raise
     except (PoolTimeout, psycopg.OperationalError) as exc:
+        logger.error("PostgreSQL connection unavailable: %s", _safe_db_error_summary(exc))
         raise DatabaseUnavailableError(
-            "Unable to reach PostgreSQL database. Check DATABASE_URL and ensure Neon compute is active."
+            "Unable to reach PostgreSQL database. Check DATABASE_URL and Neon connectivity."
         ) from exc
     except psycopg.Error as exc:
+        logger.error("PostgreSQL operation failed: %s", _safe_db_error_summary(exc))
         raise DatabaseUnavailableError(
             "A PostgreSQL database error occurred while processing the request."
         ) from exc
@@ -310,7 +336,12 @@ def check_db_health() -> tuple[bool, str]:
             if row and row.get("ok") == 1:
                 return True, "ok"
         return False, "unavailable"
-    except DatabaseError:
+    except DatabaseError as exc:
+        cause = exc.__cause__ or exc
+        logger.error(
+            "PostgreSQL readiness check failed: %s",
+            _safe_db_error_summary(cause),
+        )
         return False, "unavailable"
 
 
